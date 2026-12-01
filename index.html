@@ -813,7 +813,7 @@ window.addEventListener('message', function(event) {
     hide('renewalStatus');
   }
   if (data?.type === 'sf-renewal-policies') {
-    showPg('pol');
+    showPg('pol', true);
     window.scrollTo(0, 0);
   }
   if (data?.type === 'sf-renewal-size' && Number.isFinite(data.height)) {
@@ -926,7 +926,7 @@ function goHome() {
   uNav('nH');
 }
 
-function showPg(p) {
+function showPg(p, refreshPolicies) {
   if (p === 'renewal' && !renewalEligible) return;
   hide('homeView');
   document.querySelectorAll('.pg').forEach(function(x) { x.classList.remove('on'); });
@@ -935,7 +935,7 @@ function showPg(p) {
   uNav({ pol: 'nP', docs: 'nD', req: 'nR', renewal: 'nW' }[p] || 'nH');
 
   // Load data for each page
-  if (p === 'pol') renderPolicies();
+  if (p === 'pol') renderPolicies(refreshPolicies === true);
   if (p === 'docs') loadDocuments();
   if (p === 'req') loadRequests();
   if (p === 'renewal') openRenewal();
@@ -1030,10 +1030,19 @@ async function sendNeedMsg() {
 /* ══════════════════════════════════════════
    POLICIES PAGE
    ══════════════════════════════════════════ */
-async function renderPolicies() {
+async function renderPolicies(refresh = false) {
   var pg = document.getElementById('polPg');
   var polData = window._policies;
-  if (!polData) { pg.innerHTML = '<p class="pg-s">Loading policies...</p>'; return; }
+  if (refresh || !polData) {
+    if (!polData) pg.innerHTML = '<p class="pg-s">Loading policies...</p>';
+    try {
+      const live = await api('/policies');
+      if (live && !live.error) polData = window._policies = live;
+    } catch (error) {
+      console.error('Policies could not be refreshed:', error);
+    }
+  }
+  if (!polData) { pg.innerHTML = '<p class="pg-s">Policies could not be loaded. Select Policies to try again.</p>'; return; }
 
   // Fetch submitted outside-policy state so we know which are already filed
   if (!window._outsideSubmissions) {
