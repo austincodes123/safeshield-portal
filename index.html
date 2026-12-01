@@ -126,6 +126,17 @@ body{font-family:'Outfit',sans-serif;background:var(--white);color:var(--dark);m
 /* Bottom Nav */
 .bnav{position:fixed;bottom:0;left:0;right:0;background:var(--white);border-top:1px solid var(--gray-100);display:flex;justify-content:space-around;padding:0.4rem 0 calc(0.4rem + env(safe-area-inset-bottom));z-index:400}
 .bn{display:flex;flex-direction:column;align-items:center;gap:0.12rem;cursor:pointer;padding:0.3rem 0.6rem;border-radius:var(--radius-xs);transition:all 0.15s;-webkit-tap-highlight-color:transparent}
+#nW[hidden]{display:none}
+#renewalWelcome{position:fixed;inset:0;width:min(32rem,calc(100% - 2rem));max-height:calc(100% - 2rem);margin:auto;padding:clamp(1.5rem,6vw,2.75rem);border:0;border-top:5px solid var(--gold);border-radius:var(--radius);color:var(--dark);background:var(--white);box-shadow:0 20px 64px rgba(10,22,40,.28)}
+#renewalWelcome::backdrop{background:rgba(10,22,40,.68)}
+.renewal-close{width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--off-white);color:var(--dark);font:1.45rem/1 'Outfit',sans-serif;cursor:pointer}
+#renewalWelcome .renewal-close{position:absolute;top:.5rem;right:.5rem}
+.renewal-close:hover{background:var(--gold-dim2)}
+#renewalWelcome h2{font:700 clamp(1.75rem,6vw,2.35rem)/1.12 'Playfair Display',serif;margin:.65rem 1rem .8rem 0}
+#renewalWelcome p{font-size:1rem;line-height:1.5;margin-bottom:1.15rem}
+#renewalWelcome .btn{min-height:44px;color:var(--dark)}
+.renewal-page-header{display:flex;align-items:center;justify-content:space-between;gap:.5rem;max-width:1120px;margin:.5rem auto}
+#renewalStatus{max-width:880px;margin:1rem auto;padding:0 1.25rem}
 .bn .bi{font-size:1.15rem}
 .bn .bl{font-size:0.55rem;font-weight:600;letter-spacing:0.5px;text-transform:uppercase;color:var(--gray-400)}
 .bn.on{background:var(--gold-dim2)}
@@ -468,6 +479,12 @@ body{font-family:'Outfit',sans-serif;background:var(--white);color:var(--dark);m
 
 <!-- ══════ PORTAL ══════ -->
 <div class="portal" id="portal">
+  <dialog id="renewalWelcome" aria-labelledby="renewalWelcomeTitle">
+    <button class="renewal-close" type="button" aria-label="Close renewal welcome" onclick="closeRenewalWelcome(false)">×</button>
+    <h2 id="renewalWelcomeTitle">It’s time for your renewal</h2>
+    <p>Let’s get a head start on your February 15 general liability and excess renewal. Review last year’s numbers and build estimates for the year ahead to discuss with Austin.</p>
+    <button class="btn" type="button" autofocus onclick="closeRenewalWelcome(true)">Start renewal review</button>
+  </dialog>
   <div class="p-header">
     <div class="p-header-inner">
       <div class="ph-row">
@@ -475,7 +492,7 @@ body{font-family:'Outfit',sans-serif;background:var(--white);color:var(--dark);m
         <div class="ph-av" onclick="if(confirm('Sign out of the portal?'))logout()"></div>
       </div>
       <div class="ph-greet">
-        <h2>Welcome back</h2>
+        <h2 tabindex="-1">Welcome back</h2>
         <p></p>
       </div>
     </div>
@@ -520,6 +537,14 @@ body{font-family:'Outfit',sans-serif;background:var(--white);color:var(--dark);m
 
   <!-- Policies -->
   <div class="pg" id="polPg"></div>
+  <div class="pg" id="renewalPg">
+    <div class="renewal-page-header">
+      <h2 class="pg-t">Renewal review</h2>
+      <button class="renewal-close" type="button" aria-label="Close renewal review" onclick="exitRenewalReview()">×</button>
+    </div>
+    <div id="renewalStatus" role="status">Opening your renewal review…</div>
+    <iframe id="renewalFrame" title="Renewal review" referrerpolicy="no-referrer" style="display:none;width:100%;height:360px;border:0"></iframe>
+  </div>
 
   <!-- Documents -->
   <div class="pg" id="docsPg"></div>
@@ -537,6 +562,7 @@ body{font-family:'Outfit',sans-serif;background:var(--white);color:var(--dark);m
 
   <div class="bnav">
     <div class="bn on" onclick="goHome()" id="nH"><span class="bi">🏠</span><span class="bl">Home</span></div>
+    <div class="bn" onclick="showPg('renewal')" id="nW" hidden><span class="bi">📋</span><span class="bl">Renewal</span></div>
     <div class="bn" onclick="showPg('pol')" id="nP"><span class="bi">📑</span><span class="bl">Policies</span></div>
     <div class="bn" onclick="showPg('docs')" id="nD"><span class="bi">📁</span><span class="bl">Docs</span></div>
     <div class="bn" onclick="showPg('req')" id="nR"><span class="bi">📝</span><span class="bl">Requests</span></div>
@@ -662,6 +688,12 @@ body{font-family:'Outfit',sans-serif;background:var(--white);color:var(--dark);m
    ══════════════════════════════════════════ */
 const API = 'https://casey.gosafeshield.com/api/portal';
 let jwt = sessionStorage.getItem('portalToken');
+const renewalOrigin = 'https://safeshield-renewal-review.austinglazer405.chatgpt.site';
+const renewalDraftKey = 'ss-lordes-renewal-workshop';
+const renewalWelcomeKey = 'ss-lordes-renewal-welcome-seen';
+let renewalEligible = false;
+let renewalSession = null;
+let renewalLoading = null;
 
 /* ══════════════════════════════════════════
    UTILITIES
@@ -734,6 +766,7 @@ async function checkMagicLink() {
       jwt = data.sessionToken;
       sessionStorage.setItem('portalToken', jwt);
       sessionStorage.setItem('portalClient', JSON.stringify(data.client));
+      sessionStorage.removeItem(renewalWelcomeKey);
       enterPortal(data.client);
     } else {
       alert(data.error || 'Invalid or expired link. Please request a new one.');
@@ -758,9 +791,86 @@ async function enterPortal(client) {
   const initials = (firstName[0] || '').toUpperCase() + (client.name?.split(',')[0]?.[0] || '').toUpperCase();
   document.querySelector('.ph-av').textContent = initials || '?';
 
+  renewalEligible = String(client.email || '').trim().toLowerCase() === 'hannah@lordesct.com';
+  document.getElementById('nW').hidden = !renewalEligible;
+  const renewalWelcome = document.getElementById('renewalWelcome');
+  if (renewalEligible && !sessionStorage.getItem(renewalWelcomeKey) && !renewalWelcome.open) {
+    renewalWelcome.showModal();
+  }
+
   // Load dashboard data
   await loadDashboard();
 }
+
+function closeRenewalWelcome(startReview) {
+  sessionStorage.setItem(renewalWelcomeKey, '1');
+  document.getElementById('renewalWelcome').close();
+  if (startReview) {
+    showPg('renewal');
+    document.querySelector('#renewalPg .renewal-close').focus();
+  } else {
+    exitRenewalReview();
+  }
+}
+document.getElementById('renewalWelcome').addEventListener('cancel', function(event) {
+  event.preventDefault();
+  closeRenewalWelcome(false);
+});
+
+function exitRenewalReview() {
+  goHome();
+  document.querySelector('.ph-greet h2').focus();
+  window.scrollTo(0, 0);
+}
+
+async function openRenewal() {
+  const frame = document.getElementById('renewalFrame');
+  const status = document.getElementById('renewalStatus');
+  if (!renewalEligible || !jwt || renewalSession || renewalLoading) return;
+  const activeJwt = jwt;
+  status.textContent = 'Opening your renewal review…';
+  renewalLoading = fetch(renewalOrigin + '/api/portal-session', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + activeJwt }
+  });
+  try {
+    const response = await renewalLoading;
+    if (!response.ok) throw new Error('Workshop unavailable');
+    const data = await response.json();
+    if (!data.token || jwt !== activeJwt || !renewalEligible) return;
+    renewalSession = data.token;
+    frame.src = renewalOrigin + '/portal-frame';
+    frame.style.display = 'block';
+  } catch {
+    status.textContent = 'The renewal review could not be opened. You can still view your policies, or select Renewal to retry.';
+  } finally {
+    renewalLoading = null;
+  }
+}
+window.addEventListener('message', function(event) {
+  const frame = document.getElementById('renewalFrame');
+  if (!renewalEligible || !renewalSession || !jwt || event.origin !== renewalOrigin || event.source !== frame.contentWindow) return;
+  const data = event.data;
+  if (data?.type === 'sf-renewal-ready') {
+    let draft;
+    try { draft = JSON.parse(sessionStorage.getItem(renewalDraftKey)); } catch {}
+    frame.contentWindow.postMessage({ type: 'sf-renewal-session', token: renewalSession, draft }, renewalOrigin);
+    hide('renewalStatus');
+  }
+  if (data?.type === 'sf-renewal-policies') {
+    showPg('pol', true);
+    window.scrollTo(0, 0);
+  }
+  if (data?.type === 'sf-renewal-size' && Number.isFinite(data.height)) {
+    frame.style.height = Math.max(360, Math.min(30000, data.height)) + 'px';
+  }
+  if (data?.type === 'sf-renewal-draft' && data.draft && typeof data.draft === 'object') {
+    try {
+      const value = JSON.stringify(data.draft);
+      if (value.length < 100000) sessionStorage.setItem(renewalDraftKey, value);
+    } catch {}
+  }
+});
 
 /* ══════════════════════════════════════════
    DASHBOARD
@@ -861,17 +971,19 @@ function goHome() {
   uNav('nH');
 }
 
-function showPg(p) {
+function showPg(p, refreshPolicies) {
+  if (p === 'renewal' && !renewalEligible) return;
   hide('homeView');
   document.querySelectorAll('.pg').forEach(function(x) { x.classList.remove('on'); });
-  var m = { pol: 'polPg', docs: 'docsPg', req: 'reqPg' };
+  var m = { pol: 'polPg', docs: 'docsPg', req: 'reqPg', renewal: 'renewalPg' };
   if (m[p]) document.getElementById(m[p]).classList.add('on');
-  uNav({ pol: 'nP', docs: 'nD', req: 'nR' }[p] || 'nH');
+  uNav({ pol: 'nP', docs: 'nD', req: 'nR', renewal: 'nW' }[p] || 'nH');
 
   // Load data for each page
-  if (p === 'pol') renderPolicies();
+  if (p === 'pol') renderPolicies(refreshPolicies === true);
   if (p === 'docs') loadDocuments();
   if (p === 'req') loadRequests();
+  if (p === 'renewal') openRenewal();
 }
 
 function uNav(id) {
@@ -963,10 +1075,19 @@ async function sendNeedMsg() {
 /* ══════════════════════════════════════════
    POLICIES PAGE
    ══════════════════════════════════════════ */
-async function renderPolicies() {
+async function renderPolicies(refresh = false) {
   var pg = document.getElementById('polPg');
   var polData = window._policies;
-  if (!polData) { pg.innerHTML = '<p class="pg-s">Loading policies...</p>'; return; }
+  if (refresh || !polData) {
+    if (!polData) pg.innerHTML = '<p class="pg-s">Loading policies...</p>';
+    try {
+      const live = await api('/policies');
+      if (live && !live.error) polData = window._policies = live;
+    } catch (error) {
+      console.error('Policies could not be refreshed:', error);
+    }
+  }
+  if (!polData) { pg.innerHTML = '<p class="pg-s">Policies could not be loaded. Select Policies to try again.</p>'; return; }
 
   // Fetch submitted outside-policy state so we know which are already filed
   if (!window._outsideSubmissions) {
