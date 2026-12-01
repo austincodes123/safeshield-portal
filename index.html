@@ -127,14 +127,14 @@ body{font-family:'Outfit',sans-serif;background:var(--white);color:var(--dark);m
 .bnav{position:fixed;bottom:0;left:0;right:0;background:var(--white);border-top:1px solid var(--gray-100);display:flex;justify-content:space-around;padding:0.4rem 0 calc(0.4rem + env(safe-area-inset-bottom));z-index:400}
 .bn{display:flex;flex-direction:column;align-items:center;gap:0.12rem;cursor:pointer;padding:0.3rem 0.6rem;border-radius:var(--radius-xs);transition:all 0.15s;-webkit-tap-highlight-color:transparent}
 #nW[hidden]{display:none}
-#renewalWelcome{position:fixed;inset:0;width:min(32rem,calc(100% - 2rem));max-height:calc(100% - 2rem);margin:auto;padding:clamp(1.5rem,6vw,2.75rem);border:0;border-top:5px solid var(--gold);border-radius:var(--radius);color:var(--dark);background:var(--white);box-shadow:0 20px 64px rgba(10,22,40,.28)}
-#renewalWelcome::backdrop{background:rgba(10,22,40,.68)}
+#renewalWelcome{position:relative;max-width:1120px;margin:1rem auto;padding:clamp(1.25rem,4vw,2.25rem);border:1px solid var(--gray-100);border-top:4px solid var(--gold);border-radius:var(--radius);color:var(--dark);background:var(--white);box-shadow:var(--shadow-sm)}
 .renewal-close{width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--off-white);color:var(--dark);font:1.45rem/1 'Outfit',sans-serif;cursor:pointer}
 #renewalWelcome .renewal-close{position:absolute;top:.5rem;right:.5rem}
 .renewal-close:hover{background:var(--gold-dim2)}
-#renewalWelcome h2{font:700 clamp(1.75rem,6vw,2.35rem)/1.12 'Playfair Display',serif;margin:.65rem 1rem .8rem 0}
-#renewalWelcome p{font-size:1rem;line-height:1.5;margin-bottom:1.15rem}
-#renewalWelcome .btn{min-height:44px;color:var(--dark)}
+#renewalWelcome .sec-lbl{margin:0 2.75rem .5rem 0;color:var(--navy)}
+#renewalWelcome h2{font:700 clamp(1.75rem,5vw,2.35rem)/1.12 'Playfair Display',serif;margin:0 2rem .8rem 0}
+#renewalWelcome p{font-size:1rem;line-height:1.5;margin-bottom:1.15rem;max-width:52ch}
+#renewalWelcome .btn{width:auto;min-height:44px;padding-inline:1.25rem;color:var(--dark)}
 .renewal-page-header{display:flex;align-items:center;justify-content:space-between;gap:.5rem;max-width:1120px;margin:.5rem auto}
 #renewalStatus{max-width:880px;margin:1rem auto;padding:0 1.25rem}
 .bn .bi{font-size:1.15rem}
@@ -479,12 +479,6 @@ body{font-family:'Outfit',sans-serif;background:var(--white);color:var(--dark);m
 
 <!-- ══════ PORTAL ══════ -->
 <div class="portal" id="portal">
-  <dialog id="renewalWelcome" aria-labelledby="renewalWelcomeTitle">
-    <button class="renewal-close" type="button" aria-label="Close renewal welcome" onclick="closeRenewalWelcome(false)">×</button>
-    <h2 id="renewalWelcomeTitle">It’s time for your renewal</h2>
-    <p>Let’s get a head start on your February 15 general liability and excess renewal. Review last year’s numbers and build estimates for the year ahead to discuss with Austin.</p>
-    <button class="btn" type="button" autofocus onclick="closeRenewalWelcome(true)">Start renewal review</button>
-  </dialog>
   <div class="p-header">
     <div class="p-header-inner">
       <div class="ph-row">
@@ -538,12 +532,21 @@ body{font-family:'Outfit',sans-serif;background:var(--white);color:var(--dark);m
   <!-- Policies -->
   <div class="pg" id="polPg"></div>
   <div class="pg" id="renewalPg">
-    <div class="renewal-page-header">
-      <h2 class="pg-t">Renewal review</h2>
-      <button class="renewal-close" type="button" aria-label="Close renewal review" onclick="exitRenewalReview()">×</button>
+    <section id="renewalWelcome" aria-labelledby="renewalWelcomeTitle">
+      <button class="renewal-close" type="button" aria-label="Close renewal welcome" onclick="exitRenewalReview()">×</button>
+      <div class="sec-lbl">Renewal review</div>
+      <h2 id="renewalWelcomeTitle" tabindex="-1">It’s time for your renewal</h2>
+      <p>Let’s get a head start on your February 15 general liability and excess renewal. Review last year’s numbers and build estimates for the year ahead to discuss with Austin.</p>
+      <button class="btn" type="button" onclick="startRenewalReview()">Start renewal review</button>
+    </section>
+    <div id="renewalReview" hidden>
+      <div class="renewal-page-header">
+        <h2 class="pg-t" id="renewalReviewTitle" tabindex="-1">Renewal review</h2>
+        <button class="renewal-close" type="button" aria-label="Close renewal review" onclick="exitRenewalReview()">×</button>
+      </div>
+      <div id="renewalStatus" role="status">Opening your renewal review…</div>
+      <iframe id="renewalFrame" title="Renewal review" referrerpolicy="no-referrer" style="display:none;width:100%;height:360px;border:0"></iframe>
     </div>
-    <div id="renewalStatus" role="status">Opening your renewal review…</div>
-    <iframe id="renewalFrame" title="Renewal review" referrerpolicy="no-referrer" style="display:none;width:100%;height:360px;border:0"></iframe>
   </div>
 
   <!-- Documents -->
@@ -793,31 +796,26 @@ async function enterPortal(client) {
 
   renewalEligible = String(client.email || '').trim().toLowerCase() === 'hannah@lordesct.com';
   document.getElementById('nW').hidden = !renewalEligible;
-  const renewalWelcome = document.getElementById('renewalWelcome');
-  if (renewalEligible && !sessionStorage.getItem(renewalWelcomeKey) && !renewalWelcome.open) {
-    renewalWelcome.showModal();
+  if (renewalEligible && !sessionStorage.getItem(renewalWelcomeKey)) {
+    showPg('renewal');
+    document.getElementById('renewalWelcomeTitle').focus();
   }
 
   // Load dashboard data
   await loadDashboard();
 }
 
-function closeRenewalWelcome(startReview) {
+function startRenewalReview() {
+  if (!renewalEligible || !jwt) return;
   sessionStorage.setItem(renewalWelcomeKey, '1');
-  document.getElementById('renewalWelcome').close();
-  if (startReview) {
-    showPg('renewal');
-    document.querySelector('#renewalPg .renewal-close').focus();
-  } else {
-    exitRenewalReview();
-  }
+  document.getElementById('renewalWelcome').hidden = true;
+  document.getElementById('renewalReview').hidden = false;
+  document.getElementById('renewalReviewTitle').focus();
+  openRenewal();
 }
-document.getElementById('renewalWelcome').addEventListener('cancel', function(event) {
-  event.preventDefault();
-  closeRenewalWelcome(false);
-});
 
 function exitRenewalReview() {
+  sessionStorage.setItem(renewalWelcomeKey, '1');
   goHome();
   document.querySelector('.ph-greet h2').focus();
   window.scrollTo(0, 0);
@@ -983,7 +981,7 @@ function showPg(p, refreshPolicies) {
   if (p === 'pol') renderPolicies(refreshPolicies === true);
   if (p === 'docs') loadDocuments();
   if (p === 'req') loadRequests();
-  if (p === 'renewal') openRenewal();
+  if (p === 'renewal' && !document.getElementById('renewalReview').hidden) openRenewal();
 }
 
 function uNav(id) {
